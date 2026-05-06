@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Smart Appliance Energy Monitor</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;900&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #050a12;
+    --panel: #0a1525;
+    --panel2: #0d1e35;
+    --border: #1a3a5c;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --accent3: #39ff14;
+    --warn: #ffcc00;
+    --danger: #ff2d55;
+    --text: #c8dff0;
+    --muted: #4a7090;
+    --font-mono: 'Share Tech Mono', monospace;
+    --font-main: 'Exo 2', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-main);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at 20% 20%, rgba(0,212,255,0.04) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 80%, rgba(57,255,20,0.03) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    background: linear-gradient(90deg, rgba(0,212,255,0.07), transparent);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(12px);
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .logo-icon {
+    width: 42px; height: 42px;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    display: flex;align-items:center;justify-content:center;
+    font-size: 20px;
+    animation: pulse-border 2s infinite;
+  }
+  @keyframes pulse-border {
+    0%,100% { box-shadow: 0 0 8px var(--accent); }
+    50% { box-shadow: 0 0 20px var(--accent), 0 0 40px rgba(0,212,255,0.3); }
+  }
+  .logo-text h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: 2px; color: var(--accent); text-transform: uppercase; }
+  .logo-text p { font-size: 0.65rem; color: var(--muted); letter-spacing: 3px; text-transform: uppercase; font-family: var(--font-mono); }
+
+  .header-right { display: flex; align-items: center; gap: 20px; }
+  #conn-badge {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 4px;
+    font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 2px;
+    border: 1px solid;
+    transition: all 0.4s;
+  }
+  #conn-badge.connected { color: var(--accent3); border-color: var(--accent3); background: rgba(57,255,20,0.08); }
+  #conn-badge.disconnected { color: var(--danger); border-color: var(--danger); background: rgba(255,45,85,0.08); }
+  #conn-badge.reconnecting { color: var(--warn); border-color: var(--warn); background: rgba(255,204,0,0.08); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: blink 1.2s infinite; }
+  @keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0.2; } }
+
+  #system-time { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); }
+
+  /* MAIN GRID */
+  main { padding: 24px 28px; display: grid; gap: 20px; max-width: 1600px; margin: 0 auto; position: relative; z-index: 1; }
+
+  /* TOP STATS */
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 22px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+  .stat-card.warn::before { background: var(--warn); }
+  .stat-card.danger::before { background: var(--danger); }
+  .stat-card.green::before { background: var(--accent3); }
+  .stat-label { font-size: 0.65rem; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); font-family: var(--font-mono); margin-bottom: 10px; }
+  .stat-val { font-size: 2.2rem; font-weight: 900; color: #fff; line-height: 1; font-family: var(--font-mono); }
+  .stat-val span { font-size: 0.9rem; font-weight: 400; color: var(--muted); margin-left: 4px; }
+  .stat-sub { font-size: 0.7rem; color: var(--muted); margin-top: 6px; font-family: var(--font-mono); }
+  .stat-icon { position: absolute; right: 18px; top: 16px; font-size: 28px; opacity: 0.15; }
+
+  /* MIDDLE: 3 columns */
+  .middle-row { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 16px; }
+
+  /* PANEL */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .panel-title {
+    font-size: 0.65rem; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--accent); font-family: var(--font-mono);
+    margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .panel-title::before { content: '//'; color: var(--muted); }
+
+  /* APPLIANCE LIST */
+  .appliance-item {
+    display: grid;
+    grid-template-columns: 24px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(26,58,92,0.5);
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .appliance-item:last-child { border-bottom: none; }
+  .appliance-item:hover { background: rgba(0,212,255,0.04); border-radius: 6px; }
+  .app-icon { font-size: 18px; text-align: center; }
+  .app-info { display: flex; flex-direction: column; gap: 4px; }
+  .app-name { font-size: 0.8rem; font-weight: 600; }
+  .app-bar-wrap { height: 4px; background: rgba(255,255,255,0.06); border-radius: 2px; overflow: hidden; }
+  .app-bar { height: 100%; border-radius: 2px; transition: width 0.5s ease; }
+  .app-meta { text-align: right; }
+  .app-watts { font-family: var(--font-mono); font-size: 0.85rem; font-weight: 600; }
+  .app-status { font-size: 0.6rem; letter-spacing: 2px; font-family: var(--font-mono); }
+  .status-on { color: var(--accent3); }
+  .status-off { color: var(--muted); }
+  .status-high { color: var(--warn); }
+
+  /* 3D CANVAS */
+  #three-canvas { width: 100%; height: 280px; border-radius: 8px; display: block; cursor: grab; }
+  #three-canvas:active { cursor: grabbing; }
+
+  /* THRESHOLD */
+  .threshold-panel {}
+  .thresh-display {
+    text-align: center;
+    padding: 12px;
+    background: var(--panel2);
+    border-radius: 8px;
+    margin-bottom: 16px;
+    border: 1px solid var(--border);
+  }
+  .thresh-val { font-family: var(--font-mono); font-size: 1.8rem; font-weight: 700; color: var(--warn); }
+  .thresh-label { font-size: 0.6rem; letter-spacing: 2px; color: var(--muted); font-family: var(--font-mono); }
+  input[type=range] {
+    width: 100%;
+    -webkit-appearance: none;
+    height: 6px;
+    background: linear-gradient(90deg, var(--accent), var(--warn), var(--danger));
+    border-radius: 3px;
+    outline: none;
+    cursor: pointer;
+    margin-bottom: 14px;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 8px var(--accent);
+    cursor: pointer;
+  }
+  .thresh-range-labels { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.65rem; color: var(--muted); margin-bottom: 16px; }
+  .alert-toggles { display: flex; flex-direction: column; gap: 8px; }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 0.75rem; }
+  .toggle-row span { color: var(--text); }
+  .toggle {
+    position: relative; width: 38px; height: 20px;
+    background: var(--panel2); border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border); transition: background 0.3s;
+  }
+  .toggle.active { background: var(--accent3); border-color: var(--accent3); }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    width: 14px; height: 14px;
+    border-radius: 50%; background: #fff;
+    top: 2px; left: 3px;
+    transition: left 0.3s;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  }
+  .toggle.active::after { left: 20px; }
+  .btn-test {
+    width: 100%; margin-top: 14px;
+    padding: 10px;
+    background: transparent;
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    border-radius: 6px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.3s;
+  }
+  .btn-test:hover { background: rgba(255,107,53,0.12); box-shadow: 0 0 14px rgba(255,107,53,0.3); }
+
+  /* BOTTOM: Power Chart + Active Alerts */
+  .bottom-row { display: grid; grid-template-columns: 1.8fr 1fr; gap: 16px; }
+
+  /* RT CHART */
+  .rt-chart-panel {}
+  .rt-stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 16px; }
+  .rt-stat { background: var(--panel2); border-radius: 6px; padding: 10px 12px; border: 1px solid var(--border); }
+  .rt-stat-label { font-size: 0.58rem; letter-spacing: 2px; color: var(--muted); font-family: var(--font-mono); text-transform: uppercase; }
+  .rt-stat-val { font-family: var(--font-mono); font-size: 1.1rem; font-weight: 700; color: var(--accent); margin-top: 4px; }
+  canvas#rtChart { width: 100% !important; height: 200px !important; }
+
+  /* ACTIVE ALERTS */
+  .alerts-panel {}
+  .alert-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 20px;
+    font-size: 0.65rem; font-family: var(--font-mono);
+    background: rgba(255,45,85,0.12); color: var(--danger); border: 1px solid var(--danger);
+    margin-left: 8px;
+  }
+  .alert-badge.zero { background: rgba(57,255,20,0.08); color: var(--accent3); border-color: var(--accent3); }
+  #alerts-list { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
+  #alerts-list::-webkit-scrollbar { width: 4px; }
+  #alerts-list::-webkit-scrollbar-track { background: transparent; }
+  #alerts-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .alert-item {
+    background: rgba(255,45,85,0.06);
+    border: 1px solid rgba(255,45,85,0.3);
+    border-radius: 6px;
+    padding: 10px 12px;
+    position: relative;
+    animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn { from { opacity:0; transform: translateY(-6px); } to { opacity:1; transform: none; } }
+  .alert-item.resolved { border-color: var(--border); background: rgba(255,255,255,0.02); opacity: 0.6; }
+  .alert-item-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .alert-item-title { font-size: 0.75rem; font-weight: 600; color: var(--danger); }
+  .alert-item.resolved .alert-item-title { color: var(--muted); }
+  .alert-item-time { font-size: 0.6rem; font-family: var(--font-mono); color: var(--muted); }
+  .alert-item-body { font-size: 0.7rem; color: var(--text); font-family: var(--font-mono); }
+  .dismiss-btn {
+    position: absolute; right: 8px; bottom: 8px;
+    background: transparent; border: 1px solid var(--border);
+    color: var(--muted); padding: 2px 8px;
+    font-size: 0.6rem; border-radius: 3px; cursor: pointer;
+    font-family: var(--font-mono); transition: all 0.2s;
+  }
+  .dismiss-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .no-alerts { text-align: center; padding: 40px 0; color: var(--accent3); font-family: var(--font-mono); font-size: 0.75rem; }
+  .no-alerts div { font-size: 2rem; margin-bottom: 8px; }
+
+  /* EFFICIENCY ROW */
+  .efficiency-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .eff-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; text-align: center; }
+  .ring-wrap { position: relative; width: 100px; height: 100px; margin: 0 auto 12px; }
+  .ring-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--panel2); stroke-width: 8; }
+  .ring-fill { fill: none; stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset 1s ease; }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring-val { font-family: var(--font-mono); font-size: 1.3rem; font-weight: 700; }
+  .ring-unit { font-size: 0.55rem; letter-spacing: 2px; color: var(--muted); font-family: var(--font-mono); }
+  .eff-label { font-size: 0.65rem; letter-spacing: 2px; color: var(--muted); font-family: var(--font-mono); text-transform: uppercase; }
+  .eff-sub { font-size: 0.7rem; color: var(--text); margin-top: 4px; }
+
+  /* DISTRIBUTION */
+  canvas#distChart { max-height: 160px; }
+
+  /* FLASH OVERLAY */
+  #flash-overlay {
+    position: fixed; inset: 0; background: rgba(255,45,85,0.15);
+    pointer-events: none; z-index: 9999; opacity: 0; transition: opacity 0.2s;
+  }
+  /* TOAST */
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--panel); border: 1px solid var(--danger);
+    color: var(--danger); padding: 14px 20px;
+    border-radius: 8px; font-family: var(--font-mono); font-size: 0.8rem;
+    transform: translateY(80px); opacity: 0;
+    transition: all 0.3s; z-index: 1000;
+    box-shadow: 0 4px 24px rgba(255,45,85,0.3);
+  }
+  #toast.show { transform: none; opacity: 1; }
+
+  /* HARDWARE SECTION */
+  .hw-section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+  }
+  .hw-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .hw-card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .hw-card h4 { font-size: 0.7rem; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); font-family: var(--font-mono); margin-bottom: 10px; }
+  .hw-card p { font-size: 0.72rem; color: var(--muted); line-height: 1.7; font-family: var(--font-mono); }
+  .hw-card code {
+    display: block; margin-top: 8px;
+    background: rgba(0,0,0,0.4);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: 0.68rem;
+    color: var(--accent3);
+    white-space: pre;
+  }
+  .hw-pin { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(26,58,92,0.3); font-size: 0.68rem; font-family: var(--font-mono); }
+  .hw-pin:last-child { border-bottom: none; }
+  .hw-pin span:first-child { color: var(--muted); }
+  .hw-pin span:last-child { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div id="flash-overlay"></div>
+<div id="toast">⚠ THRESHOLD EXCEEDED!</div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    <div class="logo-text">
+      <h1>Energy Monitor</h1>
+      <p>Smart Appliance System · Arduino v2.1</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div id="conn-badge" class="reconnecting"><div class="dot"></div><span id="conn-text">CONNECTING...</span></div>
+    <div id="system-time">--:--:--</div>
+  </div>
+</header>
+
+<main>
+  <!-- STAT CARDS -->
+  <div class="stats-row">
+    <div class="stat-card" id="sc-power">
+      <div class="stat-icon">⚡</div>
+      <div class="stat-label">Total Power</div>
+      <div class="stat-val" id="val-watts">0<span>W</span></div>
+      <div class="stat-sub" id="sub-watts">Calculating...</div>
+    </div>
+    <div class="stat-card" id="sc-amps">
+      <div class="stat-icon">🔌</div>
+      <div class="stat-label">Current Draw</div>
+      <div class="stat-val" id="val-amps">0.0<span>A</span></div>
+      <div class="stat-sub">@230V AC Supply</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-icon">📊</div>
+      <div class="stat-label">Energy Today</div>
+      <div class="stat-val" id="val-kwh">0.000<span>kWh</span></div>
+      <div class="stat-sub" id="val-cost">₹0.00 est. cost</div>
+    </div>
+    <div class="stat-card" id="sc-active">
+      <div class="stat-icon">🏠</div>
+      <div class="stat-label">Active Appliances</div>
+      <div class="stat-val" id="val-active">0<span>/5</span></div>
+      <div class="stat-sub" id="val-alert-stat">All systems normal</div>
+    </div>
+  </div>
+
+  <!-- MIDDLE ROW -->
+  <div class="middle-row">
+    <!-- APPLIANCES -->
+    <div class="panel">
+      <div class="panel-title">Appliances</div>
+      <div id="appliance-list"></div>
+    </div>
+
+    <!-- 3D TWIN -->
+    <div class="panel" style="padding:14px;">
+      <div class="panel-title">3D Digital Twin</div>
+      <canvas id="three-canvas"></canvas>
+    </div>
+
+    <!-- THRESHOLD -->
+    <div class="panel threshold-panel">
+      <div class="panel-title">Alert Threshold</div>
+      <div class="thresh-display">
+        <div class="thresh-val" id="thresh-display">2000 W</div>
+        <div class="thresh-label">Power Limit</div>
+      </div>
+      <input type="range" id="thresh-slider" min="500" max="5000" step="100" value="2000"/>
+      <div class="thresh-range-labels"><span>500W</span><span>2500W</span><span>5000W</span></div>
+      <div class="alert-toggles">
+        <div class="toggle-row">
+          <span>🔔 Screen Flash</span>
+          <div class="toggle active" id="tg-flash" onclick="this.classList.toggle('active')"></div>
+        </div>
+        <div class="toggle-row">
+          <span>🍞 Toast Alert</span>
+          <div class="toggle active" id="tg-toast" onclick="this.classList.toggle('active')"></div>
+        </div>
+        <div class="toggle-row">
+          <span>📝 Alert Log</span>
+          <div class="toggle active" id="tg-log" onclick="this.classList.toggle('active')"></div>
+        </div>
+        <div class="toggle-row">
+          <span>🔊 Buzzer (HW)</span>
+          <div class="toggle active" id="tg-buzzer" onclick="this.classList.toggle('active')"></div>
+        </div>
+        <div class="toggle-row">
+          <span>💡 LED (HW)</span>
+          <div class="toggle active" id="tg-led" onclick="this.classList.toggle('active')"></div>
+        </div>
+      </div>
+      <button class="btn-test" onclick="triggerAlert(true)">▶ TEST ALERT</button>
+    </div>
+  </div>
+
+  <!-- BOTTOM ROW: RT Chart + Active Alerts -->
+  <div class="bottom-row">
+    <div class="panel rt-chart-panel">
+      <div class="panel-title">Real-Time Power Consumption</div>
+      <div class="rt-stats">
+        <div class="rt-stat">
+          <div class="rt-stat-label">Current Load</div>
+          <div class="rt-stat-val" id="rt-curr">0W</div>
+        </div>
+        <div class="rt-stat">
+          <div class="rt-stat-label">Current (A)</div>
+          <div class="rt-stat-val" id="rt-amps">0.0A</div>
+        </div>
+        <div class="rt-stat">
+          <div class="rt-stat-label">Avg (30s)</div>
+          <div class="rt-stat-val" id="rt-avg">0W</div>
+        </div>
+        <div class="rt-stat">
+          <div class="rt-stat-label">Peak</div>
+          <div class="rt-stat-val" id="rt-peak">0W</div>
+        </div>
+      </div>
+      <canvas id="rtChart"></canvas>
+    </div>
+
+    <div class="panel alerts-panel">
+      <div class="panel-title">
+        Active Alerts
+        <span class="alert-badge zero" id="alert-count-badge">0 ACTIVE</span>
+      </div>
+      <div id="alerts-list">
+        <div class="no-alerts"><div>✅</div>All systems normal</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EFFICIENCY ROW -->
+  <div class="efficiency-row">
+    <div class="eff-card">
+      <div class="ring-wrap">
+        <svg viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="40"/><circle class="ring-fill" id="eff-ring" cx="50" cy="50" r="40" stroke="#00d4ff" stroke-dasharray="251.2" stroke-dashoffset="251.2"/></svg>
+        <div class="ring-center"><div class="ring-val" id="eff-pct" style="color:var(--accent)">0%</div><div class="ring-unit">EFF</div></div>
+      </div>
+      <div class="eff-label">System Efficiency</div>
+      <div class="eff-sub" id="eff-sub">Measuring...</div>
+    </div>
+    <div class="eff-card">
+      <div class="ring-wrap">
+        <svg viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="40"/><circle class="ring-fill" id="waste-ring" cx="50" cy="50" r="40" stroke="#ff2d55" stroke-dasharray="251.2" stroke-dashoffset="251.2"/></svg>
+        <div class="ring-center"><div class="ring-val" id="waste-pct" style="color:var(--danger)">0%</div><div class="ring-unit">WASTE</div></div>
+      </div>
+      <div class="eff-label">Wasted Energy</div>
+      <div class="eff-sub" id="waste-sub">Standby loads</div>
+    </div>
+    <div class="panel" style="display:flex;flex-direction:column;">
+      <div class="panel-title">Power Distribution</div>
+      <canvas id="distChart"></canvas>
+    </div>
+  </div>
+
+  <!-- HARDWARE GUIDE -->
+  <div class="hw-section">
+    <div class="panel-title">Hardware Connection Guide</div>
+    <div class="hw-grid">
+      <div class="hw-card">
+        <h4>Arduino Wiring</h4>
+        <div class="hw-pin"><span>ACS712 OUT</span><span>→ A0–A4</span></div>
+        <div class="hw-pin"><span>ACS712 VCC</span><span>→ 5V</span></div>
+        <div class="hw-pin"><span>ACS712 GND</span><span>→ GND</span></div>
+        <div class="hw-pin"><span>Buzzer +</span><span>→ D8</span></div>
+        <div class="hw-pin"><span>LED +</span><span>→ D9</span></div>
+        <div class="hw-pin"><span>LED GND</span><span>→ GND (220Ω)</span></div>
+        <div class="hw-pin"><span>Baud Rate</span><span>9600</span></div>
+      </div>
+      <div class="hw-card">
+        <h4>Flask Backend Setup</h4>
+        <p>Install dependencies & run server:</p>
+        <code>pip install flask flask-cors pyserial
+python app.py</code>
+        <p style="margin-top:8px;">Server auto-detects Arduino COM port. Dashboard polls <span style="color:var(--accent)">localhost:5000/data</span> every second.</p>
+        <p style="margin-top:6px;">To use simulation mode (no Arduino), comment out the serial lines in app.py.</p>
+      </div>
+      <div class="hw-card">
+        <h4>Serial Data Format</h4>
+        <p>Arduino sends one line/sec:</p>
+        <code>TOTAL:3.42,AC:1.80,
+FRIDGE:0.50,WASHER:0.00,
+MICRO:0.90,LIGHTS:0.22</code>
+        <p style="margin-top:8px;">ACS712 sensitivity:<br/>
+        5A module → 185 mV/A<br/>
+        20A module → 100 mV/A<br/>
+        30A module → 66 mV/A</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+// ─────────────────────────────────────────────
+// CONFIG
+// ─────────────────────────────────────────────
+const FLASK_URL = 'http://localhost:5000/data';
+const VOLTAGE   = 230;
+const RATE_PER_KWH = 6; // ₹
+const HISTORY_LEN  = 60;
+const THRESHOLD_DEFAULT = 2000;
+
+// Appliance definitions — realistic Indian home watts
+const APPLIANCES = [
+  { id:'ac',      name:'AC Unit',       icon:'❄️', baseW:1500, maxW:2000, sensitivity: 185 },
+  { id:'fridge',  name:'Refrigerator',  icon:'🧊', baseW: 150, maxW: 200, sensitivity: 185 },
+  { id:'washer',  name:'Washing Machine',icon:'🌀', baseW:   0, maxW: 600, sensitivity: 100 },
+  { id:'micro',   name:'Microwave',     icon:'📡', baseW:   0, maxW: 900, sensitivity: 100 },
+  { id:'lights',  name:'LED Lights',    icon:'💡', baseW:  40, maxW:  80, sensitivity: 185 },
+];
+
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+let threshold = THRESHOLD_DEFAULT;
+let totalWatts = 0;
+let peakWatts  = 0;
+let energyKwh  = 0;
+let sessionStart = Date.now();
+let rtHistory  = [];
+let alertActive = false;
+let alertLog   = []; // {id, msg, time, resolved}
+let usingReal  = false;
+let appWatts   = {};
+
+APPLIANCES.forEach(a => appWatts[a.id] = a.baseW);
+
+// ─────────────────────────────────────────────
+// SIMULATION (used when Flask unreachable)
+// ─────────────────────────────────────────────
+let simTick = 0;
+function noise(freq, amp) {
+  return Math.sin(simTick * freq) * amp + (Math.random()-0.5) * amp * 0.3;
+}
+function simAppWatts() {
+  simTick += 0.05;
+  const res = {};
+  APPLIANCES.forEach(a => {
+    let w = a.baseW + noise(0.1 + Math.random()*0.05, a.maxW * 0.08);
+    w = Math.max(0, Math.min(a.maxW, w));
+    res[a.id] = Math.round(w);
+  });
+  return res;
+}
+
+// ─────────────────────────────────────────────
+// FLASK FETCH
+// ─────────────────────────────────────────────
+let fetchFail = 0;
+async function fetchData() {
+  try {
+    const r = await fetch(FLASK_URL, { signal: AbortSignal.timeout(900) });
+    const d = await r.json();
+    // Expected: { ac: 1.80, fridge: 0.50, washer: 0.0, micro: 0.90, lights: 0.22, total: 3.42 }
+    APPLIANCES.forEach(a => {
+      if (d[a.id] !== undefined)
+        appWatts[a.id] = Math.round(d[a.id] * VOLTAGE);
+    });
+    fetchFail = 0;
+    setConnStatus('connected', 'ARDUINO CONNECTED');
+    usingReal = true;
+  } catch(e) {
+    fetchFail++;
+    if (fetchFail === 1) setConnStatus('reconnecting', 'RECONNECTING...');
+    if (fetchFail > 3)   setConnStatus('disconnected', 'SIMULATION MODE');
+    appWatts = simAppWatts();
+  }
+}
+
+function setConnStatus(cls, txt) {
+  const b = document.getElementById('conn-badge');
+  b.className = cls;
+  document.getElementById('conn-text').textContent = txt;
+}
+
+// ─────────────────────────────────────────────
+// MAIN TICK
+// ─────────────────────────────────────────────
+async function tick() {
+  await fetchData();
+
+  totalWatts = Object.values(appWatts).reduce((s,v) => s+v, 0);
+  const totalAmps = totalWatts / VOLTAGE;
+  const elapsed   = (Date.now() - sessionStart) / 3600000;
+  energyKwh       = totalWatts * elapsed / 1000;
+  if (totalWatts > peakWatts) peakWatts = totalWatts;
+
+  rtHistory.push(totalWatts);
+  if (rtHistory.length > HISTORY_LEN) rtHistory.shift();
+
+  updateStats(totalWatts, totalAmps);
+  updateAppliances();
+  updateRTChart(totalWatts, totalAmps);
+  updateEfficiency(totalWatts);
+  updateDistChart();
+  updateThreeD();
+  checkThreshold(totalWatts);
+  updateClock();
+}
+
+// ─────────────────────────────────────────────
+// STATS
+// ─────────────────────────────────────────────
+function updateStats(w, a) {
+  document.getElementById('val-watts').innerHTML = `${Math.round(w)}<span>W</span>`;
+  document.getElementById('val-amps').innerHTML  = `${a.toFixed(2)}<span>A</span>`;
+  document.getElementById('val-kwh').innerHTML   = `${energyKwh.toFixed(3)}<span>kWh</span>`;
+  document.getElementById('val-cost').textContent = `₹${(energyKwh * RATE_PER_KWH).toFixed(2)} est. cost`;
+
+  const active = APPLIANCES.filter(a => appWatts[a.id] > 5).length;
+  document.getElementById('val-active').innerHTML = `${active}<span>/5</span>`;
+
+  const sc = document.getElementById('sc-power');
+  const pct = w / threshold;
+  if (pct >= 1)       { sc.style.setProperty('--accent','var(--danger)'); sc.querySelector('.stat-card')?.classList.add('danger'); }
+  else if (pct > 0.8) { document.getElementById('sc-power').querySelector('::before'); }
+
+  const sub = document.getElementById('sub-watts');
+  sub.textContent = pct >= 1 ? '⚠ OVER LIMIT' : pct > 0.8 ? '⚡ Near limit' : 'Normal';
+  sub.style.color = pct >= 1 ? 'var(--danger)' : pct > 0.8 ? 'var(--warn)' : 'var(--muted)';
+
+  // RT mini stats
+  document.getElementById('rt-curr').textContent = Math.round(w) + 'W';
+  document.getElementById('rt-amps').textContent = a.toFixed(2) + 'A';
+  const avg30 = rtHistory.slice(-30).reduce((s,v) => s+v, 0) / (rtHistory.slice(-30).length||1);
+  document.getElementById('rt-avg').textContent  = Math.round(avg30) + 'W';
+  document.getElementById('rt-peak').textContent = Math.round(peakWatts) + 'W';
+}
+
+// ─────────────────────────────────────────────
+// APPLIANCE LIST
+// ─────────────────────────────────────────────
+function updateAppliances() {
+  const list = document.getElementById('appliance-list');
+  list.innerHTML = APPLIANCES.map(a => {
+    const w = appWatts[a.id];
+    const pct = (w / a.maxW) * 100;
+    let color = '#39ff14', status = 'ON', statusCls = 'status-on';
+    if (w < 5) { color = '#4a7090'; status = 'OFF'; statusCls = 'status-off'; }
+    else if (pct > 75) { color = '#ffcc00'; status = 'HIGH'; statusCls = 'status-high'; }
+    return `<div class="appliance-item">
+      <div class="app-icon">${a.icon}</div>
+      <div class="app-info">
+        <div class="app-name">${a.name}</div>
+        <div class="app-bar-wrap"><div class="app-bar" style="width:${Math.min(100,pct)}%;background:${color};"></div></div>
+      </div>
+      <div class="app-meta">
+        <div class="app-watts" style="color:${color}">${w}W</div>
+        <div class="app-status ${statusCls}">${status}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────
+// RT CHART
+// ─────────────────────────────────────────────
+let rtChart;
+function initRTChart() {
+  const ctx = document.getElementById('rtChart').getContext('2d');
+  rtChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: Array(HISTORY_LEN).fill(''),
+      datasets: [{
+        label: 'Power (W)',
+        data: Array(HISTORY_LEN).fill(0),
+        borderColor: '#00d4ff',
+        backgroundColor: 'rgba(0,212,255,0.06)',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.35,
+        pointRadius: 0,
+      },{
+        label: 'Threshold',
+        data: Array(HISTORY_LEN).fill(threshold),
+        borderColor: 'rgba(255,45,85,0.6)',
+        borderWidth: 1.5,
+        borderDash: [6,4],
+        pointRadius: 0,
+        fill: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: {
+          min: 0,
+          grid: { color: 'rgba(26,58,92,0.5)' },
+          ticks: { color: '#4a7090', font: { family: 'Share Tech Mono', size: 10 } }
+        }
+      }
+    }
+  });
+}
+
+function updateRTChart(w, a) {
+  if (!rtChart) return;
+  rtChart.data.datasets[0].data = [...rtHistory];
+  rtChart.data.datasets[1].data = Array(rtHistory.length).fill(threshold);
+  rtChart.update('none');
+}
+
+// ─────────────────────────────────────────────
+// DISTRIBUTION CHART
+// ─────────────────────────────────────────────
+let distChart;
+function initDistChart() {
+  const ctx = document.getElementById('distChart').getContext('2d');
+  distChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: APPLIANCES.map(a => a.name),
+      datasets: [{ data: APPLIANCES.map(a => a.baseW),
+        backgroundColor: ['#00d4ff','#39ff14','#ff6b35','#ffcc00','#ff2d55'],
+        borderWidth: 0, hoverOffset: 6 }]
+    },
+    options: {
+      cutout: '65%',
+      animation: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#4a7090', font: { family:'Share Tech Mono', size:9 }, padding: 8, boxWidth: 10 } }
+      }
+    }
+  });
+}
+
+function updateDistChart() {
+  if (!distChart) return;
+  distChart.data.datasets[0].data = APPLIANCES.map(a => Math.max(0.1, appWatts[a.id]));
+  distChart.update('none');
+}
+
+// ─────────────────────────────────────────────
+// EFFICIENCY RINGS
+// ─────────────────────────────────────────────
+function updateEfficiency(w) {
+  const maxPossible = APPLIANCES.reduce((s,a) => s+a.maxW, 0);
+  const effPct  = Math.round(100 - (w / maxPossible) * 100);
+  const wastePct = Math.round(((w - APPLIANCES.reduce((s,a)=>s+a.baseW,0)) / maxPossible) * 100);
+
+  setRing('eff-ring', effPct);
+  setRing('waste-ring', Math.max(0, wastePct));
+  document.getElementById('eff-pct').textContent   = effPct + '%';
+  document.getElementById('waste-pct').textContent = Math.max(0,wastePct) + '%';
+  document.getElementById('eff-sub').textContent   = effPct > 70 ? 'Excellent efficiency' : effPct > 50 ? 'Moderate load' : 'High consumption';
+}
+
+function setRing(id, pct) {
+  const circ = 251.2;
+  const offset = circ - (pct / 100) * circ;
+  document.getElementById(id).style.strokeDashoffset = offset;
+}
+
+// ─────────────────────────────────────────────
+// THRESHOLD
+// ─────────────────────────────────────────────
+const slider = document.getElementById('thresh-slider');
+slider.addEventListener('input', () => {
+  threshold = parseInt(slider.value);
+  document.getElementById('thresh-display').textContent = threshold + ' W';
+});
+
+// ─────────────────────────────────────────────
+// ALERT SYSTEM — checks TOTAL watts vs threshold
+// ─────────────────────────────────────────────
+function checkThreshold(w) {
+  if (w > threshold) {
+    if (!alertActive) {
+      alertActive = true;
+      triggerAlert(false, w);
+    }
+    document.getElementById('val-alert-stat').textContent = '⚠ THRESHOLD EXCEEDED';
+    document.getElementById('val-alert-stat').style.color = 'var(--danger)';
+  } else {
+    if (alertActive) {
+      alertActive = false;
+      resolveAlerts();
+    }
+    document.getElementById('val-alert-stat').textContent = 'All systems normal';
+    document.getElementById('val-alert-stat').style.color = 'var(--muted)';
+  }
+}
+
+function triggerAlert(isTest = false, w = totalWatts) {
+  const flash = document.getElementById('tg-flash').classList.contains('active');
+  const toast = document.getElementById('tg-toast').classList.contains('active');
+  const log   = document.getElementById('tg-log').classList.contains('active');
+
+  if (flash || isTest) {
+    const ov = document.getElementById('flash-overlay');
+    ov.style.opacity = '1';
+    setTimeout(() => ov.style.opacity = '0', 400);
+  }
+  if (toast || isTest) {
+    const t = document.getElementById('toast');
+    t.textContent = isTest ? '🔔 TEST ALERT — System Working' : `⚠ ${Math.round(w)}W exceeds ${threshold}W limit`;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3500);
+  }
+  if (log || isTest) {
+    addAlertLog(isTest
+      ? 'Manual test trigger'
+      : `Total load ${Math.round(w)}W exceeds threshold ${threshold}W`);
+  }
+}
+
+function addAlertLog(msg) {
+  const id = Date.now();
+  alertLog.unshift({ id, msg, time: new Date().toLocaleTimeString(), resolved: false });
+  if (alertLog.length > 20) alertLog.pop();
+  renderAlerts();
+}
+
+function resolveAlerts() {
+  alertLog.forEach(a => { if (!a.resolved) a.resolved = true; });
+  renderAlerts();
+}
+
+function dismissAlert(id) {
+  alertLog = alertLog.filter(a => a.id !== id);
+  renderAlerts();
+}
+
+function renderAlerts() {
+  const active = alertLog.filter(a => !a.resolved);
+  const badge  = document.getElementById('alert-count-badge');
+  badge.textContent = active.length + ' ACTIVE';
+  badge.className   = 'alert-badge' + (active.length === 0 ? ' zero' : '');
+
+  const list = document.getElementById('alerts-list');
+  if (alertLog.length === 0) {
+    list.innerHTML = `<div class="no-alerts"><div>✅</div>All systems normal</div>`;
+    return;
+  }
+  list.innerHTML = alertLog.map(a =>
+    `<div class="alert-item ${a.resolved ? 'resolved' : ''}">
+      <div class="alert-item-head">
+        <div class="alert-item-title">${a.resolved ? '✓ Resolved' : '⚠ ALERT'}</div>
+        <div class="alert-item-time">${a.time}</div>
+      </div>
+      <div class="alert-item-body">${a.msg}</div>
+      <button class="dismiss-btn" onclick="dismissAlert(${a.id})">DISMISS</button>
+    </div>`
+  ).join('');
+}
+
+// ─────────────────────────────────────────────
+// CLOCK
+// ─────────────────────────────────────────────
+function updateClock() {
+  document.getElementById('system-time').textContent = new Date().toLocaleTimeString('en-IN', {hour12:false});
+}
+
+// ─────────────────────────────────────────────
+// THREE.JS 3D TWIN
+// ─────────────────────────────────────────────
+let renderer, scene, camera, meshes = [], frameId;
+function initThreeD() {
+  const canvas = document.getElementById('three-canvas');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setSize(canvas.offsetWidth, canvas.offsetHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  scene  = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(55, canvas.offsetWidth / canvas.offsetHeight, 0.1, 100);
+  camera.position.set(0, 4, 8);
+  camera.lookAt(0, 0, 0);
+
+  // Lights
+  scene.add(new THREE.AmbientLight(0x112233, 2));
+  const dir = new THREE.DirectionalLight(0x00d4ff, 1.5);
+  dir.position.set(3, 6, 4);
+  scene.add(dir);
+
+  // Floor grid
+  const grid = new THREE.GridHelper(12, 12, 0x1a3a5c, 0x0d1e35);
+  scene.add(grid);
+
+  // Build appliance meshes
+  const shapes = [
+    new THREE.BoxGeometry(1.6, 1.2, 0.5),   // AC
+    new THREE.BoxGeometry(0.8, 1.4, 0.7),   // Fridge
+    new THREE.CylinderGeometry(0.5, 0.6, 1, 12), // Washer
+    new THREE.BoxGeometry(0.9, 0.6, 0.9),   // Micro
+    new THREE.SphereGeometry(0.4, 16, 12),  // Lights
+  ];
+  const positions = [[-3,0.6,0],[-1.5,0.7,0],[0,0.5,0],[1.5,0.3,0],[3,0.4,0]];
+  const baseColors = [0x0044aa, 0x004422, 0x220044, 0x442200, 0x224400];
+
+  shapes.forEach((geo, i) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: baseColors[i], emissive: baseColors[i], emissiveIntensity: 0.1,
+      metalness: 0.5, roughness: 0.4
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(...positions[i]);
+    scene.add(mesh);
+
+    // Ring under appliance
+    const ringGeo = new THREE.TorusGeometry(0.65, 0.04, 8, 32);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x00d4ff, emissive: 0x00d4ff, emissiveIntensity: 0.5 });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(positions[i][0], 0.05, positions[i][2]);
+    scene.add(ring);
+
+    meshes.push({ mesh, ring, mat, ringMat, app: APPLIANCES[i] });
+  });
+
+  // Orbit (simple drag)
+  let dragging=false, prevX=0, prevY=0, theta=0.3, phi=0.4, radius=8;
+  canvas.addEventListener('mousedown', e => { dragging=true; prevX=e.clientX; prevY=e.clientY; });
+  canvas.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    theta -= (e.clientX - prevX) * 0.01;
+    phi   -= (e.clientY - prevY) * 0.008;
+    phi = Math.max(0.1, Math.min(1.4, phi));
+    prevX=e.clientX; prevY=e.clientY;
+    camera.position.set(radius*Math.sin(theta)*Math.cos(phi), radius*Math.sin(phi), radius*Math.cos(theta)*Math.cos(phi));
+    camera.lookAt(0,0,0);
+  });
+  canvas.addEventListener('mouseup', () => dragging=false);
+  canvas.addEventListener('wheel', e => {
+    radius = Math.max(4, Math.min(16, radius + e.deltaY*0.01));
+    camera.position.normalize().multiplyScalar(radius);
+    camera.lookAt(0,0,0);
+  });
+
+  animate3D();
+}
+
+function updateThreeD() {
+  meshes.forEach(({ mesh, mat, ring, ringMat, app }) => {
+    const w    = appWatts[app.id];
+    const pct  = w / app.maxW;
+    const on   = w > 5;
+
+    // Color: blue(off) → cyan → orange → red
+    let r = pct, g = 1 - pct * 0.8, b = 1 - pct;
+    if (!on) { r=0; g=0.1; b=0.3; }
+    mat.emissive.setRGB(r * 0.4, g * 0.3, b * 0.4);
+    mat.emissiveIntensity = on ? 0.3 + pct * 1.2 : 0.05;
+    ringMat.emissiveIntensity = on ? 0.6 + pct * 0.8 : 0;
+    ring.visible = on;
+    mesh.scale.y = 1 + (on ? Math.sin(Date.now()*0.003)*0.015 : 0);
+  });
+}
+
+function animate3D() {
+  frameId = requestAnimationFrame(animate3D);
+  meshes.forEach(({ ring }, i) => {
+    if (ring.visible) ring.rotation.z += 0.02 * (i % 2 === 0 ? 1 : -1);
+  });
+  renderer.render(scene, camera);
+}
+
+// ─────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  initRTChart();
+  initDistChart();
+  initThreeD();
+  setInterval(tick, 1000);
+  tick();
+});
+
+window.dismissAlert = dismissAlert;
+window.triggerAlert = triggerAlert;
+</script>
+</body>
+</html>
